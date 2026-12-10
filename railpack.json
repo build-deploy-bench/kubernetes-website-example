@@ -1,4 +1,18 @@
 {
   "$schema": "https://schema.railpack.com",
-  "provider": "node"
+  "provider": "node",
+  "deploy": {
+    "base": {
+      "image": "busybox:1.37.0"
+    },
+    "aptPackages": [],
+    "inputs": [
+      {
+        "step": "build",
+        "include": [
+          "public"
+        ]
+      }
+    ]
+  }
 }
