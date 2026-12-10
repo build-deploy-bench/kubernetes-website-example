@@ -16,7 +16,7 @@
 5. Moved the 11 assets of the generated kubectl reference from `static/docs/reference/generated/kubectl/node_modules/` to `…/kubectl/vendor/`, and changed the five relative references in `kubectl-commands.html`. Deploy tools leave `node_modules` paths out of an upload (the Vercel CLI dropped all 11, so that page had no CSS, fonts or scripts). The contributor docs that list the generator's output paths are unchanged.
 6. `.npmrc` sets `omit=optional`, `package.json` has `engines.node: "26.x"` and an `allowScripts` entry for Docsy, `.node-version` is `26.13.1`, and the lockfile is regenerated with npm 11.20.0. See "Node and npm" below.
 7. Added `bench/build.sh`, `bench/serve.sh`, `Caddyfile`, `fly.toml`, `vercel.json` and the touch file `data/bench_touch.yaml`. The harness replaces the whole touch file, so it is a Hugo data file and not a content page.
-8. Removed on 2026-12-10: `Dockerfile`, `Caddyfile`, `bench/serve.sh` and `fly.toml`. Railway now serves the site as a Website, and with a root `Dockerfile` it runs a container instead. On Railway only, `bench/build.sh` gives each empty output file one newline (`fill_empty_files`), because Railway's Website upload hangs on an empty file. Added `railpack.json` (Node provider).
+8. Removed on 2026-12-10: `Dockerfile`, `Caddyfile`, `bench/serve.sh` and `fly.toml`. Railway now serves the site as a Website, and with a root `Dockerfile` it runs a container instead. On Railway only, `bench/build.sh` gives each empty output file one newline (`fill_empty_files`), because Railway's Website upload hangs on an empty file. Added `railpack.json`: the Node provider, and a deploy image of only `public` on `busybox:1.37.0` with no apt packages. Railway reads the Website files from the Railpack image. Railpack's default image adds Caddy and a Debian runtime, which Render and Vercel do not build.
 
 ## Commands
 
@@ -47,9 +47,9 @@ On Node 26 the unchanged upstream install resolved 81 packages instead of 1,311.
 
 ## `/version`
 
-The build writes `public/version` (`{"commit","run"}`, no extension), so every provider serves it at `/version` without a rewrite. `run` is `BENCH_RUN_ID` from the build env on Render (service env var) and Vercel (`--build-env`). In the Caddy image (Railway, Fly), `bench/serve.sh` writes the file again at start, with `run` and `deployment` from the runtime env.
+The build writes `public/version` (`{"commit","run"}`, no extension), so every provider serves it at `/version` without a rewrite. `run` is `BENCH_RUN_ID` from the build env on Render and Railway (service env var) and Vercel (`--build-env`).
 
-Image: 4.97 GB uncompressed (local arm64 build). The site is one 3.9 GB layer.
+Docker image until 2026-12-10: 4.97 GB uncompressed (local arm64 build). The site is one 3.9 GB layer.
 
 ## Providers
 
@@ -66,8 +66,8 @@ Image: 4.97 GB uncompressed (local arm64 build). The site is one 3.9 GB layer.
 - Website (`kind: WEBSITE`, since 2026-12-10). Project and service `bdb-kubernetes-website`, environment `production`, https://bdb-kubernetes-website-production.up.railway.app. IDs: project `ce8fd291-0b6a-47ed-8a47-aa10a1717639`, service `99df8a5b-9426-481e-bb30-5c27eb284344`.
 - Source `build-deploy-bench/kubernetes-website-example` branch `main`, built by Railpack. Variables: `RAILPACK_SPA_OUTPUT_DIR=public`, `RAILPACK_INSTALL_CMD=sh bench/build.sh install`, `RAILPACK_BUILD_CMD=sh bench/build.sh build`, and `BENCH_RUN_ID` (set by the harness before each deploy). No health check: no container runs.
 - Auto-deploy disabled with `serviceInstanceAutoDeployUpdate` and confirmed with `serviceInstanceAutoDeployStatus`.
-- `railpack.json` sets the Node provider: Railpack detects `go.mod` first and plans a Go app.
-- **The matrix skips this fixture on Railway.** Railway takes at most 1 GiB per Website release. The setup deploy on 2026-12-10 built 12,465 files (3.9 GB), pushed an 855 MB image, and failed 12 s after `Preparing website files`, with no error in the log. The service has no live release, so the site is not reachable.
+- `railpack.json` sets the Node provider (Railpack detects `go.mod` first and plans a Go app) and puts only `public` on a `busybox` base in the image.
+- **The matrix skips this fixture on Railway.** Railway takes at most 1 GiB per Website release. The setup deploy on 2026-12-10 built 12,465 files (3.9 GB), pushed an 855 MB image (with Railpack's default Caddy base), and failed 12 s after `Preparing website files`, with no error in the log. The service has no live release, so the site is not reachable.
 
 ### Vercel
 
