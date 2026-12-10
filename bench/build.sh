@@ -66,18 +66,26 @@ install() {
   mark install_done
 }
 
+# Railway's Website upload hangs on an empty file: it times out the release upload every 30 s and starts it again,
+# without end (Railway Websites, 2026-12-10). On Railway only, give each empty file of the output one newline.
+fill_empty_files() {
+  [ -n "${RAILWAY_ENVIRONMENT_ID:-}" ] || return 0
+  find "$1" -type f -empty -print -exec sh -c 'for f; do printf "\n" > "$f"; done' sh {} +
+}
+
 build() {
   mark build_start
   # Upstream's `make build` without its submodule check. Production would turn the blocked fetches into errors.
   "$HUGO_DIR/hugo" --cleanDestinationDir --minify --environment development
   write_version
+  fill_empty_files public
   mark build_done
 }
 
 # A CDN cannot answer from runtime env, so the build writes the deployment identity as `public/version` (no
 # extension, so every provider serves it at /version without a rewrite). BENCH_RUN_ID reaches the build on Render
-# (service env) and Vercel (--build-env). In the container (Railway, Fly), bench/serve.sh writes it again.
-# BENCH_COMMIT is the harness override (Fly passes it as a build arg); the others are provider variables.
+# and Railway (service env) and on Vercel (--build-env). BENCH_COMMIT is the harness override; the others are provider
+# variables.
 write_version() {
   commit="${BENCH_COMMIT:-${RENDER_GIT_COMMIT:-${RAILWAY_GIT_COMMIT_SHA:-${VERCEL_GIT_COMMIT_SHA:-}}}}"
   if [ -z "$commit" ]; then
