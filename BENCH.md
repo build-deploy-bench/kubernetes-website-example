@@ -16,6 +16,7 @@
 5. Moved the 11 assets of the generated kubectl reference from `static/docs/reference/generated/kubectl/node_modules/` to `…/kubectl/vendor/`, and changed the five relative references in `kubectl-commands.html`. Deploy tools leave `node_modules` paths out of an upload (the Vercel CLI dropped all 11, so that page had no CSS, fonts or scripts). The contributor docs that list the generator's output paths are unchanged.
 6. `.npmrc` sets `omit=optional`, `package.json` has `engines.node: "26.x"` and an `allowScripts` entry for Docsy, `.node-version` is `26.13.1`, and the lockfile is regenerated with npm 11.20.0. See "Node and npm" below.
 7. Added `bench/build.sh`, `bench/serve.sh`, `Caddyfile`, `fly.toml`, `vercel.json` and the touch file `data/bench_touch.yaml`. The harness replaces the whole touch file, so it is a Hugo data file and not a content page.
+8. Removed on 2026-12-10: `Dockerfile`, `Caddyfile`, `bench/serve.sh` and `fly.toml`. Railway now serves the site as a Website, and with a root `Dockerfile` it runs a container instead. On Railway only, `bench/build.sh` gives each empty output file one newline (`fill_empty_files`), because Railway's Website upload hangs on an empty file. Added `railpack.json` (Node provider).
 
 ## Commands
 
@@ -24,7 +25,6 @@
 | Toolchain (before the marker) | download Hugo extended 0.144.2 to `.bench/` (checksum-pinned), print the Hugo, Node and npm versions | |
 | Install | `./bench/build.sh install` = `npm ci` | `::bench::install_start` / `::bench::install_done` |
 | Build | `./bench/build.sh build` = `hugo --cleanDestinationDir --minify --environment development`, then write `public/version` | `::bench::build_start` / `::bench::build_done` |
-| Start (Caddy image only) | `sh /bench/serve.sh` | `::bench::start` / `::bench::listening` |
 | Health | `GET /` | |
 
 The build command is upstream's `make build` without its submodule check. `--environment development` is necessary: in production, the blocked remote fetches below are errors.
@@ -63,10 +63,11 @@ Image: 4.97 GB uncompressed (local arm64 build). The site is one 3.9 GB layer.
 
 ### Railway
 
-- Project `bdb-kubernetes-website`, environment `production`, https://bdb-kubernetes-website-production.up.railway.app
-- Source `build-deploy-bench/kubernetes-website-example` `main`, root `Dockerfile`. Health check `/version`. Default region. Auto-deploy disabled after `railway add --repo` and confirmed with `serviceInstanceAutoDeployStatus`.
-- The deployment is removed between runs.
-- In the matrix runs, the deploy logs had only `Starting Container`, without the `::bench::start` and `::bench::listening` lines (also when fetched again later), so `app_boot` is empty. The setup deploy had them.
+- Website (`kind: WEBSITE`, since 2026-12-10). Project and service `bdb-kubernetes-website`, environment `production`, https://bdb-kubernetes-website-production.up.railway.app. IDs: project `ce8fd291-0b6a-47ed-8a47-aa10a1717639`, service `99df8a5b-9426-481e-bb30-5c27eb284344`.
+- Source `build-deploy-bench/kubernetes-website-example` branch `main`, built by Railpack. Variables: `RAILPACK_SPA_OUTPUT_DIR=public`, `RAILPACK_INSTALL_CMD=sh bench/build.sh install`, `RAILPACK_BUILD_CMD=sh bench/build.sh build`, and `BENCH_RUN_ID` (set by the harness before each deploy). No health check: no container runs.
+- Auto-deploy disabled with `serviceInstanceAutoDeployUpdate` and confirmed with `serviceInstanceAutoDeployStatus`.
+- `railpack.json` sets the Node provider: Railpack detects `go.mod` first and plans a Go app.
+- **The matrix skips this fixture on Railway.** Railway takes at most 1 GiB per Website release. The setup deploy on 2026-12-10 built 12,465 files (3.9 GB), pushed an 855 MB image, and failed 12 s after `Preparing website files`, with no error in the log. The service has no live release, so the site is not reachable.
 
 ### Vercel
 
@@ -77,6 +78,8 @@ Image: 4.97 GB uncompressed (local arm64 build). The site is one 3.9 GB layer.
 - **The deployments are deleted after a matrix.** Vercel has no pause, so the harness pause deletes every deployment of the project (the fixture is `private`). This also drops the build cache, so a suite must start with its cold run; the harness warns if it starts with a warm one.
 
 ### Fly.io
+
+Fly no longer runs this fixture: it has no static hosting, and the Caddy image files were removed on 2026-12-10. The notes below are from before.
 
 - Org `personal`. App `bdb-kubernetes-website`, https://bdb-kubernetes-website.fly.dev. One Machine, `iad`, shared-cpu-1x with 1 GB (the `fly launch` default). Image 4.1 GB.
 - Deploy: `flyctl deploy --remote-only --depot=false` from a `git archive`. The runner uploads the 528 MB build context to the builder on every deploy, at about 1.4 to 2 MB/s from a laptop (275 s at setup, 382 s in the warm run), and this is inside Fly's `build_total`. The cold run sent only 1.26 MB, because it deployed the same commit as the setup deploy just before it.
